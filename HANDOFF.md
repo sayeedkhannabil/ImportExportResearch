@@ -58,3 +58,8 @@ Next, use the WDS catalogue to identify the next employer-count release and test
 - Validated Canadian CIMT HS10 and HS8 partitions and T2026-3 country and rate schedules. Historical backfill and integrated tests are in progress. No preferential treatment is inferred from trade geography.
 - Applied database migration 002 in local PostgreSQL. Added structured observation history, checked freight and CSV. First regression run passed 29 tests. Crosswalk review requires an original official file and reviewed allocation weights.
 - Replayed official WDS 16100015 vintages from January 15 and February 16, 2026 and found 72 changed cells. Live WDS recheck found no revision. Tested local constrained selection with llama.cpp b13554 and Qwen2.5 0.5B. Scope is category matching, never numeric generation.
+
+## Refresh checkpoint · 2026-12-27
+- Refreshed all feeds. Published snapshot fbf9f76fc75cf8cdbd0cc1ba8387e3d68874fdc689a5ea56e4486c9739834615. Only business openings and closures changed: September 2026 was added and 52,092 earlier cells were revised. The other 22 WDS tables and CIMT were unchanged.
+- CBSA reissued the T2026-3 workbook without its CAD column. The importer dropped trailing columns by position, so it lost all 6,714 Indonesia (IDT) rates. pipelines/tariff.py now selects columns by name and rejects missing or empty treatments. tests/unit/test_tariff.py covers both layouts. The schedule was imported again and the IDT rates are restored.
+- Pytest passed 33 tests and Ruff passed. The Playwright suite and Docker stack were not run after this change. Rebuild the Docker images before using the containerized refresh.

@@ -14,6 +14,45 @@ ROOT = DATA / "tariff"
 BASE = "https://www.cbsa-asfc.gc.ca/trade-commerce/tariff-tarif/"
 
 
+def schedule(rows, eligible):
+    """Read columns by name. CBSA adds and removes columns within one edition."""
+    rows = iter(rows)
+    header = next(rows)
+    column = {name: i for i, name in enumerate(header) if name}
+    # The General Tariff applies by default, so no country lists it.
+    treatments = eligible | {"GT"}
+    descriptions = ("DESC1", "DESC2", "DESC3")
+    required = {"TARIFF", "EFF_DATE_RATE", "FOOTNOTE", *descriptions} | treatments
+    if missing := required - column.keys():
+        raise ValueError(
+            "Tariff schema changed, missing columns: " + ", ".join(sorted(missing))
+        )
+    treatments = [name for name in header if name in treatments]
+    rates = {}
+    lines = {}
+    for row in rows:
+        code = str(row[column["TARIFF"]]).replace(".", "")
+        if not code.isdigit():
+            continue
+        text = [row[column[k]] for k in descriptions]
+        if len(code) == 10:
+            lines[code] = str(text[0])
+        effective = row[column["EFF_DATE_RATE"]]
+        if len(code) != 8 or not effective:
+            continue
+        if code in rates:
+            raise ValueError("Duplicate tariff item " + code)
+        rates[code] = dict(
+            description=" ".join(str(v) for v in text if v),
+            effective=effective.date().isoformat(),
+            footnote=row[column["FOOTNOTE"]],
+            rates={k: str(row[column[k]]) for k in treatments if row[column[k]]},
+        )
+    if empty := set(treatments) - {k for i in rates.values() for k in i["rates"]}:
+        raise ValueError("Tariff treatments without rates: " + ", ".join(sorted(empty)))
+    return rates, lines
+
+
 def refresh(offline=False, year=None):
     year = year or date.today().year
     old = read(ROOT / "current.json", {})
@@ -56,29 +95,10 @@ def refresh(offline=False, year=None):
             k for k, v in zip(("MFN", "GPT", "LDCT"), (mfn, gpt, ldct)) if v == "yes"
         ]
         origins[name] = dict(code=code, eligible=prefs + re.findall("[A-Z]{2,}", other))
-    rates = {}
-    lines = {}
     book = load_workbook(DATA / excel["raw"], read_only=True, data_only=True)
-    rows = iter(book.active.values)
-    header = next(rows)
-    if header[0] != "TARIFF" or header[11] != "MFN":
-        raise ValueError("Tariff schema changed")
-    for row in rows:
-        code = str(row[0]).replace(".", "")
-        if not code.isdigit():
-            continue
-        if len(code) == 10:
-            lines[code] = str(row[6])
-        if len(code) != 8 or not row[3]:
-            continue
-        if code in rates:
-            raise ValueError("Duplicate tariff item " + code)
-        rates[code] = dict(
-            description=" ".join(str(v) for v in row[6:9] if v),
-            effective=row[3].date().isoformat(),
-            footnote=row[9],
-            rates={k: str(v) for k, v in zip(header[11:-2], row[11:-2]) if v},
-        )
+    rates, lines = schedule(
+        book.active.values, {t for o in origins.values() for t in o["eligible"]}
+    )
     book.close()
     if len(origins) < 150 or len(rates) < 1000 or len(lines) < 1000:
         raise ValueError("Tariff coverage incomplete")
