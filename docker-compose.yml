@@ -1,0 +1,60 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: cei
+      POSTGRES_DB: cei
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-research}
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U cei"]
+      interval: 3s
+      timeout: 3s
+      retries: 25
+  api:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      LOCAL_ASSISTANT: ${LOCAL_ASSISTANT:-0}
+      ASSISTANT_DOCKER: 1
+      DATABASE_URL: postgresql+psycopg://cei:${POSTGRES_PASSWORD:-local-research}@db:5432/cei
+      POLARS_MAX_THREADS: 3
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes: ["./data:/work/data"]
+    ports: ["127.0.0.1:8100:8000"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/status"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30m
+  monitor:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    depends_on:
+      api:
+        condition: service_healthy
+    command: ["python", "-u", "-m", "pipelines.monitor", "--watch"]
+    restart: unless-stopped
+    environment:
+      POLARS_MAX_THREADS: 3
+      CHECK_HOURS: ${CHECK_HOURS:-24}
+    volumes: ["./data:/work/data"]
+  web:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    depends_on:
+      api:
+        condition: service_healthy
+    ports: ["127.0.0.1:3100:3000"]
+volumes:
+  pgdata:

@@ -1,0 +1,30 @@
+#!/bin/bash
+# Opt-in user LaunchAgent. No root privileges or cloud service.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+label=local.northline.refresh
+folder="$HOME/Library/LaunchAgents"
+file="$folder/$label.plist"
+domain="gui/$(id -u)"
+case "${1:-status}" in
+ install)
+  mkdir -p "$folder" data
+  .venv/bin/python - "$file" "$label" <<'PY'
+from pathlib import Path
+import plistlib,sys
+root=Path.cwd()
+with open(sys.argv[1],"wb") as f:
+ plistlib.dump(dict(Label=sys.argv[2],WorkingDirectory=str(root),
+    ProgramArguments=[str(root/'.venv/bin/python'),'-m','pipelines.monitor'],
+    StartCalendarInterval=dict(Hour=7,Minute=20),
+    StandardOutPath=str(root/"data/scheduled.log"),StandardErrorPath=str(root/"data/scheduled.log")),f)
+PY
+  plutil -lint "$file"
+  launchctl bootout "$domain/$label" 2>/dev/null || true
+  launchctl bootstrap "$domain" "$file";;
+ remove)
+  launchctl bootout "$domain/$label" 2>/dev/null || true
+  rm -f "$file";;
+ status) launchctl print "$domain/$label";;
+ *) echo 'Use install, status or remove.'; exit 2;;
+esac

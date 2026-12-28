@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+set -a
+if [ -e .env ]; then source .env; fi
+set +a
+if [[ "${DATABASE_URL:-}" == postgresql* ]]; then docker compose up -d --wait db; fi
+.venv/bin/alembic upgrade head
+if [ ! -f "${DATA_DIR:-data}/current.json" ]; then .venv/bin/python -m pipelines.refresh; fi
+.venv/bin/uvicorn apps.api.main:app --host 127.0.0.1 --port 8100 &
+api=$!
+trap 'kill "$api" 2>/dev/null || true' EXIT
+for i in {1..40}; do
+ kill -0 "$api"
+ if curl -fsS http://127.0.0.1:8100/api/status >/dev/null 2>&1; then break; fi
+ sleep 0.5
+done
+if [ "${1:-dev}" = production ]; then
+ npm --prefix apps/web run build
+ npm --prefix apps/web start
+else
+ npm --prefix apps/web run dev
+fi

@@ -1,0 +1,8 @@
+.git
+.env
+.venv
+data
+**/node_modules
+**/.next
+**/__pycache__
+**/test-results

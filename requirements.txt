@@ -1,0 +1,12 @@
+duckdb>=1.3,<2
+polars>=1.31,<2
+fastapi>=0.116,<1
+uvicorn>=0.35,<1
+sqlalchemy>=2,<3
+alembic>=1.16,<2
+psycopg[binary]>=3.2,<4
+httpx>=0.28,<1
+pytest>=8,<10
+ruff
+beautifulsoup4>=4.12,<5
+openpyxl>=3.1,<4

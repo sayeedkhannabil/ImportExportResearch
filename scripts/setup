@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [ ! -d .venv ]; then "${PYTHON:-python3.11}" -m venv .venv; fi
+.venv/bin/python -m pip install -r requirements.lock
+npm --prefix apps/web ci --cache "$PWD/data/npm"
+if [ ! -e .env ]; then
+ if [ "${LOCAL_SQLITE:-0}" = 1 ]; then
+  printf '%s\n' 'LOCAL_SQLITE=1' > .env
+ else
+  cp .env.example .env
+ fi
+fi
+set -a
+source .env
+set +a
+if [[ "${DATABASE_URL:-}" == postgresql* ]]; then docker compose up -d --wait db; fi
+.venv/bin/alembic upgrade head
+.venv/bin/python -m pipelines.monitor "$@"

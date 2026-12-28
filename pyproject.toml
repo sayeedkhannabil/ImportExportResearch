@@ -1,0 +1,10 @@
+[tool.pytest.ini_options]
+testpaths = ["tests/unit","tests/integration","tests/data_quality"]
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py311"
+extend-exclude = ["data","apps/web"]
+
+[tool.ruff.lint]
+select = ["F", "E4", "E7", "E9", "I"]
